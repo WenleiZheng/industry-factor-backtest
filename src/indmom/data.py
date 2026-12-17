@@ -1,0 +1,59 @@
+"""Load Ken French library files (zipped CSV) into monthly DataFrames in decimal returns."""
+import io
+import zipfile
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+DATA = Path(__file__).resolve().parents[2] / "data"
+MISSING = (-99.99, -999.0)
+
+
+def _read(zip_name: str) -> list[str]:
+    with zipfile.ZipFile(DATA / zip_name) as z:
+        return z.read(z.namelist()[0]).decode("latin-1").splitlines()
+
+
+def parse_monthly_block(lines: list[str], title: str) -> pd.DataFrame:
+    """Return the first block after the line containing `title`.
+
+    A block is a header row (starts with a comma) followed by rows whose first field is a
+    six-digit YYYYMM, ending at the first line that is not such a row. Percent -> decimal,
+    missing codes -> NaN.
+    """
+    start = next(i for i, l in enumerate(lines) if title in l)
+    i = start + 1
+    while not lines[i].lstrip().startswith(","):
+        i += 1
+    header = [c.strip() for c in lines[i].split(",")][1:]
+    rows = []
+    i += 1
+    while i < len(lines):
+        parts = [p.strip() for p in lines[i].split(",")]
+        if len(parts[0]) != 6 or not parts[0].isdigit():
+            break
+        rows.append(parts)
+        i += 1
+    df = pd.DataFrame(rows).set_index(0)
+    df.columns = header
+    df.index = pd.PeriodIndex(df.index, freq="M")
+    df = df.apply(pd.to_numeric)
+    df = df.where(~df.isin(MISSING))
+    return df / 100.0
+
+
+def industries(weighting: str = "value") -> pd.DataFrame:
+    title = {"value": "Average Value Weighted Returns -- Monthly",
+             "equal": "Average Equal Weighted Returns -- Monthly"}[weighting]
+    return parse_monthly_block(_read("49_Industry_Portfolios_CSV.zip"), title)
+
+
+def factors() -> pd.DataFrame:
+    """Mkt-RF, SMB, HML, RMW, CMA, RF (1963-07 on) joined with Mom (1927 on); FF3 from 1926-07."""
+    f3 = parse_monthly_block(_read("F-F_Research_Data_Factors_CSV.zip"), "")
+    f5 = parse_monthly_block(_read("F-F_Research_Data_5_Factors_2x3_CSV.zip"), "")
+    mom = parse_monthly_block(_read("F-F_Momentum_Factor_CSV.zip"), "")
+    mom.columns = ["Mom"]
+    out = f3.join(f5[["RMW", "CMA"]], how="left").join(mom, how="left")
+    return out

@@ -1,0 +1,100 @@
+"""Run the whole study. Headline spec is fixed in advance: 12-1 momentum, 10 long / 10 short,
+equal weight, value-weighted industry returns, monthly. Everything else is a robustness check."""
+import json
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+
+from indmom import backtest as bt, data, stats
+
+ROOT = Path(__file__).resolve().parents[1]
+ind, fac = data.industries("value"), data.factors()
+rf = fac["RF"]
+res: dict = {}
+
+# --- headline strategy ---------------------------------------------------------------
+sig = bt.momentum_signal(ind, 12, 1)
+w_ls = bt.weights(sig, 10)
+w_lo = bt.weights(sig, 10, long_only=True)
+ls = bt.run(ind, w_ls)
+lo = bt.run(ind, w_lo)
+ew = ind.mean(axis=1, skipna=True).loc[ls.index]  # equal-weight all industries (benchmark)
+mkt = (fac["Mkt-RF"] + fac["RF"]).loc[ls.index]
+res["sample"] = [str(ls.index[0]), str(ls.index[-1])]
+
+rows = {
+    "Long-short (10/10)": stats.perf(ls.gross),
+    "Long-only top 10": stats.perf(lo.gross.loc[ls.index], rf),
+    "Equal-weight 49 industries": stats.perf(ew, rf),
+    "US market (Mkt)": stats.perf(mkt, rf),
+    "FF momentum factor (UMD)": stats.perf(fac["Mom"].loc[ls.index].dropna()),
+}
+res["performance"] = rows
+res["sharpe_ci_ls"] = stats.block_bootstrap_sharpe(ls.gross).tolist()
+res["turnover_ls_monthly"] = float(ls.turnover.mean())
+
+# --- costs ---------------------------------------------------------------------------
+res["costs"] = {}
+for bps in (0, 5, 10, 20, 50):
+    r = bt.run(ind, w_ls, bps)
+    p = stats.perf(r.net)
+    res["costs"][str(bps)] = {"mean_ann": p["mean_ann"], "sharpe": p["sharpe"]}
+be = res["performance"]["Long-short (10/10)"]["mean_ann"] / (12 * res["turnover_ls_monthly"]) * 1e4
+res["breakeven_cost_bps"] = float(be)
+
+# --- factor attribution --------------------------------------------------------------
+y = ls.gross
+res["attribution"] = {}
+specs = {
+    "CAPM": (["Mkt-RF"], y.index[0]),
+    "FF3": (["Mkt-RF", "SMB", "HML"], y.index[0]),
+    "FF3+Mom": (["Mkt-RF", "SMB", "HML", "Mom"], y.index[0]),
+    "FF5": (["Mkt-RF", "SMB", "HML", "RMW", "CMA"], pd.Period("1963-07", "M")),
+    "FF5+Mom": (["Mkt-RF", "SMB", "HML", "RMW", "CMA", "Mom"], pd.Period("1963-07", "M")),
+}
+for name, (cols, start) in specs.items():
+    r = stats.ols_nw(y.loc[start:], fac[cols].loc[start:])
+    res["attribution"][name] = {
+        "n": r.attrs["n"], "r2": r.attrs["r2"],
+        "alpha_ann": r.coef["alpha"] * 12, "alpha_t": r.t["alpha"],
+        "loadings": {c: {"beta": r.coef[c], "t": r.t[c]} for c in cols},
+    }
+
+# --- subperiods ----------------------------------------------------------------------
+res["subperiods"] = {}
+for a, b in [("1927", "1949"), ("1950", "1974"), ("1975", "1999"), ("2000", "2012"), ("2013", "2026")]:
+    s = ls.gross.loc[a:b]
+    res["subperiods"][f"{a}-{b}"] = stats.perf(s)
+
+# --- robustness grid: every cell reported, no selection --------------------------------
+grid = []
+for lb in (6, 9, 12):
+    for n in (5, 10, 15):
+        r = bt.run(ind, bt.weights(bt.momentum_signal(ind, lb, 1), n)).gross
+        p = stats.perf(r)
+        grid.append({"lookback": lb, "n_side": n, "mean_ann": p["mean_ann"], "sharpe": p["sharpe"]})
+res["grid"] = grid
+ewi = data.industries("equal")
+r = bt.run(ewi, bt.weights(bt.momentum_signal(ewi, 12, 1), 10)).gross
+res["equal_weighted_industries_ls"] = stats.perf(r)
+
+# --- figures -------------------------------------------------------------------------
+fig, ax = plt.subplots(1, 2, figsize=(11, 4))
+for name, r in [("Long-short", ls.gross), ("Equal-weight 49", ew - rf.loc[ew.index]), ("Market", mkt - rf.loc[mkt.index])]:
+    ax[0].plot(r.index.to_timestamp(), np.log((1 + r).cumprod()), label=name)
+ax[0].set_title("Cumulative log return (excess of T-bill for long-only)")
+ax[0].legend(); ax[0].grid(alpha=.3)
+roll = ls.gross.rolling(60).mean() * 12
+ax[1].plot(roll.index.to_timestamp(), roll)
+ax[1].axhline(0, color="k", lw=.8)
+ax[1].set_title("Long-short, rolling 5-year annualised mean")
+ax[1].grid(alpha=.3)
+fig.tight_layout(); fig.savefig(ROOT / "figures/performance.png", dpi=130)
+
+(ROOT / "results").mkdir(exist_ok=True)
+(ROOT / "results/results.json").write_text(json.dumps(res, indent=2, default=float))
+print(json.dumps(res, indent=1, default=float))
