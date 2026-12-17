@@ -21,9 +21,9 @@ def ols_nw(y: pd.Series, X: pd.DataFrame, lags: int = 6) -> pd.DataFrame:
     beta = np.linalg.solve(Z.T @ Z, Z.T @ Y)
     u = Y - Z @ beta
     S = (Z * u[:, None]).T @ (Z * u[:, None])
-    for l in range(1, lags + 1):
-        G = (Z[l:] * u[l:, None]).T @ (Z[:-l] * u[:-l, None])
-        S += (1 - l / (lags + 1)) * (G + G.T)
+    for lag in range(1, lags + 1):
+        G = (Z[lag:] * u[lag:, None]).T @ (Z[:-lag] * u[:-lag, None])
+        S += (1 - lag / (lags + 1)) * (G + G.T)
     A = np.linalg.inv(Z.T @ Z)
     se = np.sqrt(np.diag(A @ S @ A))
     names = ["alpha"] + list(X.columns)

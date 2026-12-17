@@ -1,17 +1,21 @@
 """Load Ken French library files (zipped CSV) into monthly DataFrames in decimal returns."""
-import io
+import os
 import zipfile
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
-DATA = Path(__file__).resolve().parents[2] / "data"
+
+def data_dir() -> Path:
+    """Folder with the zip files; override with INDMOM_DATA (used by the tests)."""
+    return Path(os.environ.get("INDMOM_DATA", Path(__file__).resolve().parents[2] / "data"))
+
+
 MISSING = (-99.99, -999.0)
 
 
 def _read(zip_name: str) -> list[str]:
-    with zipfile.ZipFile(DATA / zip_name) as z:
+    with zipfile.ZipFile(data_dir() / zip_name) as z:
         return z.read(z.namelist()[0]).decode("latin-1").splitlines()
 
 
@@ -22,7 +26,7 @@ def parse_monthly_block(lines: list[str], title: str) -> pd.DataFrame:
     six-digit YYYYMM, ending at the first line that is not such a row. Percent -> decimal,
     missing codes -> NaN.
     """
-    start = next(i for i, l in enumerate(lines) if title in l)
+    start = next(i for i, line in enumerate(lines) if title in line)
     i = start + 1
     while not lines[i].lstrip().startswith(","):
         i += 1

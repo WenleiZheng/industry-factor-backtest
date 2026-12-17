@@ -1,17 +1,20 @@
 """Run the whole study. Headline spec is fixed in advance: 12-1 momentum, 10 long / 10 short,
 equal weight, value-weighted industry returns, monthly. Everything else is a robustness check."""
 import json
+import os
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from indmom import backtest as bt, data, stats
+from indmom import backtest as bt
+from indmom import data, stats
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(os.environ.get("INDMOM_OUT", Path(__file__).resolve().parents[1]))
 ind, fac = data.industries("value"), data.factors()
 rf = fac["RF"]
 res: dict = {}
@@ -93,8 +96,9 @@ ax[1].plot(roll.index.to_timestamp(), roll)
 ax[1].axhline(0, color="k", lw=.8)
 ax[1].set_title("Long-short, rolling 5-year annualised mean")
 ax[1].grid(alpha=.3)
-fig.tight_layout(); fig.savefig(ROOT / "figures/performance.png", dpi=130)
+fig.tight_layout(); (ROOT / "figures").mkdir(parents=True, exist_ok=True)
+fig.savefig(ROOT / "figures/performance.png", dpi=130)
 
-(ROOT / "results").mkdir(exist_ok=True)
+(ROOT / "results").mkdir(parents=True, exist_ok=True)
 (ROOT / "results/results.json").write_text(json.dumps(res, indent=2, default=float))
 print(json.dumps(res, indent=1, default=float))

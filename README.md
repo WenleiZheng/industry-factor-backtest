@@ -105,7 +105,7 @@ Longer lookbacks work better. The 12-month setting was chosen before looking at 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
-pytest                                   # 8 tests, synthetic data
+pytest                                   # 9 tests, synthetic data, incl. an end-to-end run of the script
 python scripts/download_data.py
 PYTHONPATH=. python scripts/run_analysis.py   # a few seconds
 ```
