@@ -1,5 +1,7 @@
 # Industry momentum: does it survive costs and factor controls?
 
+![ci](https://github.com/WenleiZheng/industry-factor-backtest/actions/workflows/ci.yml/badge.svg)
+
 Backtest of cross-sectional momentum across the 49 Fama-French US industries, 1927 to 2026: performance, transaction costs, subperiods, a parameter grid, and attribution to the Fama-French factors.
 
 ## Question
