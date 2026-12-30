@@ -36,13 +36,17 @@ def weights(signal: pd.DataFrame, n_side: int = 10, long_only: bool = False) -> 
 def run(ret: pd.DataFrame, w: pd.DataFrame, cost_bps: float = 0.0) -> pd.DataFrame:
     """Portfolio return per month with weights lagged one month.
 
-    Turnover is the sum of absolute weight changes after drift is ignored (conservative:
-    drift is small relative to the monthly rebalance). Cost = turnover * cost_bps / 1e4,
-    one-way, charged in the month the trade happens. Returns columns gross, cost, net, turnover.
+    Turnover is the sum of absolute differences between the new target weights and last month's
+    weights after they have drifted with returns, w * (1 + r_i) / (1 + r_portfolio). Ignoring drift
+    understates momentum turnover, because winners grow inside the long leg and losers shrink
+    inside the short leg. Cost = turnover * cost_bps / 1e4, one-way, charged in the month the trade
+    happens. A held industry with a missing return earns 0 that month. Returns columns gross, cost,
+    net, turnover.
     """
     wl = w.shift(1).reindex(ret.index).fillna(0.0)
     gross = (wl * ret.fillna(0.0)).sum(axis=1)
-    turnover = wl.diff().abs().sum(axis=1)
+    drifted = (wl * (1 + ret.fillna(0.0))).div(1 + gross, axis=0)
+    turnover = (wl - drifted.shift(1)).abs().sum(axis=1)
     turnover.iloc[0] = wl.iloc[0].abs().sum()
     cost = turnover * cost_bps / 1e4
     out = pd.DataFrame({"gross": gross, "cost": cost, "net": gross - cost, "turnover": turnover})

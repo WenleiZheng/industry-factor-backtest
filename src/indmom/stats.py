@@ -8,7 +8,7 @@ def perf(r: pd.Series, rf: pd.Series | None = None) -> dict:
     x = r - rf.reindex(r.index) if rf is not None else r
     mu, sd = x.mean() * 12, x.std(ddof=1) * np.sqrt(12)
     wealth = (1 + r).cumprod()
-    dd = (wealth / wealth.cummax() - 1).min()
+    dd = (wealth / wealth.cummax().clip(lower=1.0) - 1).min()  # peak includes the starting 1
     return {"n_months": int(len(r)), "mean_ann": mu, "vol_ann": sd, "sharpe": mu / sd,
             "max_drawdown": dd, "hit_rate": float((r > 0).mean())}
 

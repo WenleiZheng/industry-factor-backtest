@@ -67,6 +67,14 @@ for name, (cols, start) in specs.items():
         "loadings": {c: {"beta": r.coef[c], "t": r.t[c]} for c in cols},
     }
 
+# --- spanning test in the other direction: does industry momentum explain UMD? --------
+r = stats.ols_nw(fac["Mom"].loc[y.index], fac[["Mkt-RF", "SMB", "HML"]].loc[y.index].assign(IndMom=y))
+res["umd_on_industry_momentum"] = {"alpha_ann": r.coef["alpha"] * 12, "alpha_t": r.t["alpha"],
+                                   "beta": r.coef["IndMom"], "r2": r.attrs["r2"]}
+
+# --- after Moskowitz-Grinblatt (1999) was published ------------------------------------
+res["post_publication"] = stats.perf(ls.gross.loc["2000":])
+
 # --- subperiods ----------------------------------------------------------------------
 res["subperiods"] = {}
 for a, b in [("1927", "1949"), ("1950", "1974"), ("1975", "1999"), ("2000", "2012"), ("2013", "2026")]:

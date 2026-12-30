@@ -57,6 +57,15 @@ def test_costs_scale_with_turnover():
     assert (b.net <= a.net + 1e-15).all()
 
 
+def test_turnover_counts_drift():
+    idx = pd.period_range("2000-01", periods=3, freq="M")
+    r = pd.DataFrame({"a": [0.0, 0.2, 0.0], "b": [0.0, -0.1, 0.0]}, index=idx)
+    w = pd.DataFrame({"a": 1.0, "b": -1.0}, index=idx)  # same target every month
+    out = bt.run(r, w)  # first position is held in 2000-02
+    # capital grows by 30%; the legs drift to 1.2/1.3 and -0.9/1.3 and must be traded back to 1 and -1
+    assert np.isclose(out.turnover.iloc[-1], abs(1 - 1.2 / 1.3) + abs(-1 + 0.9 / 1.3))
+
+
 def test_ols_nw_recovers_coefficients():
     rng = np.random.default_rng(1)
     X = pd.DataFrame(rng.normal(size=(5000, 2)), columns=["a", "b"])
@@ -78,3 +87,4 @@ def test_perf_drawdown():
     r = pd.Series([0.1, -0.5, 0.2])
     p = stats.perf(r)
     assert np.isclose(p["max_drawdown"], -0.5)
+    assert np.isclose(stats.perf(pd.Series([-0.2, 0.1]))["max_drawdown"], -0.2)

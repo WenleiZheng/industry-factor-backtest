@@ -2,53 +2,47 @@
 
 ![ci](https://github.com/WenleiZheng/industry-factor-backtest/actions/workflows/ci.yml/badge.svg)
 
-Backtest of cross-sectional momentum across the 49 Fama-French US industries, 1927 to 2026: performance, transaction costs, subperiods, a parameter grid, and attribution to the Fama-French factors.
+A backtest of cross-sectional momentum on the 49 Fama-French US industries (1927 to 2026), built to answer whether the return is something new or the stock momentum factor in another form, and what trading costs leave of it.
 
-## Question
+## Headline result
 
-Industries that did well over the past year tend to keep doing well for a few months. Is that a real, tradable edge, or is it the well-known stock momentum factor in disguise, and does it survive trading costs?
-
-## Data
-
-[Kenneth French's data library](https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html), through October 2026 (CRSP-based): 49 industry portfolios (value-weighted monthly returns), Fama-French 3 and 5 factors, and the momentum factor (UMD). Not stored in the repo: `python scripts/download_data.py`. Missing codes (-99.99) become NaN and an industry with an incomplete window is simply not ranked that month.
-
-## Method
-
-- **Signal.** Cumulative return over months t-12 to t-2 (skipping the most recent month), as in Fama-French's momentum factor. Known at the end of month t-1, so there is no look-ahead (checked in the tests).
-- **Portfolio.** Each month, long the 10 industries with the highest signal and short the 10 with the lowest, equal weight, rebalanced monthly, held for one month.
-- **Fixed in advance:** 12-1 lookback, 10 per side. Everything else is a robustness check, and every grid cell is reported.
-- **Costs.** One-way cost in basis points times turnover (sum of absolute weight changes).
-- **Attribution.** OLS of the long-short return on market, size, value (FF3), then profitability and investment (FF5), then with UMD added. Newey-West standard errors, 6 lags. FF5 data start in 1963-07.
-- **Uncertainty.** Circular block bootstrap (12-month blocks, 2,000 draws) for the Sharpe ratio.
-
-## Results (sample 1927-07 to 2026-10, 1,192 months)
-
-### 1. A positive but modest return, with very deep drawdowns
-
-| Strategy | Mean (ann.) | Volatility | Sharpe | Max drawdown |
-|---|---|---|---|---|
-| **Industry momentum, long-short 10/10** | 7.8% | 16.4% | 0.47 (95% CI 0.25 to 0.73) | -79% |
-| Long-only top 10 (excess of T-bill) | 13.4% | 20.7% | 0.65 | -77% |
-| Equal-weight 49 industries (excess of T-bill) | 9.3% | 20.4% | 0.46 | -85% |
-| US market (excess of T-bill) | 8.2% | 18.4% | 0.45 | -84% |
-| Fama-French UMD (stock momentum) | 7.3% | 16.3% | 0.44 | -78% |
-
-The long-short portfolio is zero-investment, so its Sharpe uses the raw return; the long-only rows are excess of the T-bill rate. The long-short Sharpe has a wide interval, from 0.25 to 0.73.
+- Long the 10 best and short the 10 worst industries by 12-1 momentum: **7.8% a year, Sharpe 0.47** before costs (block-bootstrap 95% interval 0.25 to 0.73), with a **-79% maximum drawdown**.
+- Controlling for market, size, value and the momentum factor (UMD), alpha is 1.6% a year (t = 1.7), not significant at 5%. The reverse does not hold: UMD keeps a 3.5% alpha (t = 3.4) after controlling for industry momentum.
+- Since 2000, after Moskowitz and Grinblatt (1999) published the effect, the Sharpe ratio is **0.22**.
+- At 20 bp one-way cost the full-sample Sharpe falls from 0.47 to 0.33.
 
 ![Performance](figures/performance.png)
 
-### 2. Trading costs eat a lot of it
+## How it works
 
-Monthly turnover is 0.84 (84% of the portfolio's gross exposure of 2 is traded each month).
+- **Data.** [Kenneth French's data library](https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html), through October 2026: 49 value-weighted industry portfolios, Fama-French 3 and 5 factors, UMD. Downloaded by script, not committed.
+- **Signal.** Cumulative return over months t-12 to t-2 for a position held in month t. A test checks that changing later returns does not change the signal.
+- **Portfolio.** Equal weight, 10 long and 10 short, rebalanced monthly. This is the textbook specification; other settings are reported only as robustness checks.
+- **Costs.** One-way cost times turnover, where turnover is measured against last month's weights after they drift with returns.
+- **Statistics.** OLS with Newey-West errors (6 lags), circular block bootstrap (12-month blocks, 2,000 draws), written in NumPy.
+
+## Results
+
+Sample 1927-07 to 2026-10, 1,192 months. All numbers are in [results/results.json](results/results.json).
+
+| Strategy | Mean (ann.) | Volatility | Sharpe | Max drawdown |
+|---|---|---|---|---|
+| **Industry momentum, long-short** | 7.8% | 16.4% | 0.47 | -79% |
+| Long-only top 10 | 13.4% | 20.7% | 0.65 | -77% |
+| Equal-weight 49 industries | 9.3% | 20.4% | 0.46 | -85% |
+| US market | 8.2% | 18.4% | 0.45 | -84% |
+| Fama-French UMD | 7.3% | 16.3% | 0.44 | -78% |
+
+Mean and Sharpe of the three long-only rows are in excess of the T-bill rate; their drawdowns are on total returns. The fair baseline for the long-only portfolio is the equal-weight row.
+
+**Costs.** Average monthly turnover is 0.95 (trades worth 95% of capital, against 200% gross exposure). Break-even one-way cost on the mean return is 68 bp.
 
 | One-way cost | 0 | 5 bp | 10 bp | 20 bp | 50 bp |
 |---|---|---|---|---|---|
-| Mean (ann.) | 7.8% | 7.3% | 6.8% | 5.8% | 2.7% |
-| Sharpe | 0.47 | 0.44 | 0.41 | 0.35 | 0.17 |
+| Mean (ann.) | 7.8% | 7.2% | 6.6% | 5.5% | 2.1% |
+| Sharpe | 0.47 | 0.44 | 0.40 | 0.33 | 0.12 |
 
-Break-even cost is about 77 bp one way. That is far above what liquid industry ETFs cost today, but historical costs, short-selling fees and market impact were much higher, so the early decades are the less realistic ones.
-
-### 3. It is the momentum factor, not new alpha
+**Attribution** of the long-short return:
 
 | Model | Alpha (ann.) | t(alpha) | Momentum loading | R² |
 |---|---|---|---|---|
@@ -58,74 +52,49 @@ Break-even cost is about 77 bp one way. That is far above what liquid industry E
 | FF5 (1963 on) | 9.9% | 4.7 | | 0.06 |
 | FF5 + UMD (1963 on) | 1.9% | 1.5 | 0.90 (t = 32) | 0.70 |
 
-Against the market and the classic value/size factors, the strategy looks like a large, highly significant alpha. Once UMD is added, the alpha drops to about 2% and loses significance, and the UMD loading is 0.8 to 0.9. Industry momentum is largely the same exposure as stock momentum, which is already well known.
+**Stability.** Sharpe by period: 0.25 (1927-1949), 0.99 (1950-1974), 0.76 (1975-1999), 0.04 (2000-2012), 0.48 (2013-2026).
 
-### 4. The return is not stable over time
+**Parameter grid**, long-short Sharpe, all nine cells:
 
-| Period | Mean (ann.) | Sharpe | Max drawdown |
-|---|---|---|---|
-| 1927-1949 | 5.3% | 0.25 | -79% |
-| 1950-1974 | 12.0% | 0.99 | -26% |
-| 1975-1999 | 9.9% | 0.76 | -31% |
-| 2000-2012 | 0.8% | 0.04 | -54% |
-| 2013-2026 | 7.0% | 0.48 | -26% |
-
-The edge was close to zero from 2000 to 2012, which includes the 2009 momentum crash.
-
-### 5. Parameter grid (all cells shown)
-
-Annualised Sharpe of the long-short portfolio, by lookback (months, skipping the last one) and names per side:
-
-| Lookback \ names per side | 5 | 10 | 15 |
+| Lookback (months) / names per side | 5 | 10 | 15 |
 |---|---|---|---|
 | 6 | 0.23 | 0.25 | 0.24 |
 | 9 | 0.32 | 0.36 | 0.39 |
 | 12 | 0.48 | 0.47 | 0.52 |
 
-Longer lookbacks work better. The 12-month setting was chosen before looking at results, and it is also the best row here; that agreement is partly the grid's design (I did not test lookbacks beyond 12), so treat the row ordering as descriptive. Using equal-weighted industry returns instead of value-weighted gives a Sharpe of 0.70, but equal-weighted industries lean toward small stocks, which are costlier to trade.
+Longer lookbacks do better. Nothing beyond 12 months was tested. Equal-weighted industry returns give a Sharpe of 0.70, but they lean toward small stocks, which cost more to trade.
 
-## What the results show
+## Run it
 
-- Industry momentum earned about 8% a year with a Sharpe of about 0.5 over a century, about the same as the stock momentum factor and the market itself.
-- Most of it is explained by the momentum factor. After controlling for UMD there is no statistically significant leftover alpha.
-- It is expensive to run: 84% monthly turnover. A 20 bp cost takes the Sharpe from 0.47 to 0.35.
-- It is not reliable: near zero for 13 years, with drawdowns of 50 to 80% in the long-short portfolio.
-
-## Limitations
-
-- **No trading frictions beyond a flat cost.** No short-selling fees, no market impact, no cost difference between eras.
-- **Value-weighted industry indexes are not tradable portfolios as such.** They stand in for industry ETFs or baskets.
-- **Overlap with UMD is partly mechanical.** Both use 12-2 past returns, and industries are made of the same stocks.
-- **Full-sample statistics.** Nothing here is out-of-sample; the signal is standard in the literature, but I looked at the full history.
-- **The Sharpe interval ignores parameter choice.** The grid has 9 cells and the interval is for the one fixed in advance.
-- **No taxes, no capital constraints.** Max drawdowns of this size would not be survivable with leverage.
-
-## Reproduce
+Python 3.10 or newer.
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
-pytest                                   # 9 tests, synthetic data, incl. an end-to-end run of the script
+ruff check . && pytest          # synthetic data, includes an end-to-end run of the study
 python scripts/download_data.py
-PYTHONPATH=. python scripts/run_analysis.py   # a few seconds
+python scripts/run_analysis.py  # writes results/results.json and figures/performance.png
 ```
 
-Outputs: `results/results.json`, `figures/performance.png`.
+Code: `src/indmom/` (`data.py` parsing, `backtest.py` signal, weights and costs, `stats.py` statistics), `scripts/run_analysis.py` (the study), `tests/`.
 
-## Layout
+## Design decisions
 
-```
-src/indmom/data.py       parse Ken French files
-src/indmom/backtest.py   signal, weights, returns, costs
-src/indmom/stats.py      performance, Newey-West OLS, block bootstrap
-scripts/run_analysis.py  the whole study
-tests/test_core.py       look-ahead, weights, costs, regression recovery
-```
+- **One specification, stated up front**, plus a full grid. No cell is picked after the fact.
+- **Turnover with drift.** Comparing target weights month to month would report 0.84 instead of 0.95 and overstate the break-even cost (77 bp instead of 68 bp).
+- **Spanning tests in both directions**, because a high loading alone does not say which factor contains the other.
+
+## Limitations
+
+- Costs are one flat number. No short-selling fees, market impact or change in costs across decades.
+- Industry portfolios are indexes, not instruments you can trade directly, and French revises the history between releases.
+- Nothing is a true hold-out: the specification comes from the literature, but I looked at the full history. The post-2000 period is the closest thing to out-of-sample.
+- Part of the overlap with UMD is mechanical: both rank on the same past window and use the same underlying stocks.
+- The Sharpe interval does not account for the nine-cell grid. No taxes or capital constraints.
 
 ## References
 
-- Jegadeesh, N., Titman, S. (1993). Returns to buying winners and selling losers. *Journal of Finance*.
-- Moskowitz, T., Grinblatt, M. (1999). Do industries explain momentum? *Journal of Finance*.
-- Fama, E., French, K. (2015). A five-factor asset pricing model. *Journal of Financial Economics*.
-- Daniel, K., Moskowitz, T. (2016). Momentum crashes. *Journal of Financial Economics*.
-- Newey, W., West, K. (1987). A simple, positive semi-definite, heteroskedasticity and autocorrelation consistent covariance matrix. *Econometrica*.
+- Jegadeesh and Titman (1993), Returns to buying winners and selling losers, *Journal of Finance*.
+- Moskowitz and Grinblatt (1999), Do industries explain momentum?, *Journal of Finance*.
+- Daniel and Moskowitz (2016), Momentum crashes, *Journal of Financial Economics*.
+- Newey and West (1987), A simple, positive semi-definite, heteroskedasticity and autocorrelation consistent covariance matrix, *Econometrica*.
