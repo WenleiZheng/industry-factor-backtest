@@ -4,6 +4,17 @@
 
 A backtest of cross-sectional momentum on the 49 Fama-French US industries (1927 to 2026), built to answer whether the return is something new or the stock momentum factor in another form, and what trading costs leave of it.
 
+![Bar chart of the annual alpha of industry momentum: large under CAPM, FF3 and FF5, small and not significant once the momentum factor UMD is added](figures/alpha_by_model.png)
+
+## In 30 seconds
+
+| | |
+|---|---|
+| **Problem** | Is industry momentum something new, or stock momentum in another form, and what do costs leave of it? |
+| **Approach** | Long-short backtest on 49 US industries, 1927 to 2026, with factor regressions and a cost sweep. |
+| **Finding** | Sharpe 0.47 before costs, but its alpha is not significant once the momentum factor is controlled for. |
+| **Limit** | Costs are one flat number, and there is no true hold-out sample. |
+
 ## Headline result
 
 - Long the 10 best and short the 10 worst industries by 12-1 momentum: **7.8% a year, Sharpe 0.47** before costs (block-bootstrap 95% interval 0.25 to 0.73), with a **-79% maximum drawdown**.
