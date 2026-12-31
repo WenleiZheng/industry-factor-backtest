@@ -53,11 +53,18 @@ def industries(weighting: str = "value") -> pd.DataFrame:
     return parse_monthly_block(_read("49_Industry_Portfolios_CSV.zip"), title)
 
 
-def factors() -> pd.DataFrame:
-    """Mkt-RF, SMB, HML, RMW, CMA, RF (1963-07 on) joined with Mom (1927 on); FF3 from 1926-07."""
-    f3 = parse_monthly_block(_read("F-F_Research_Data_Factors_CSV.zip"), "")
-    f5 = parse_monthly_block(_read("F-F_Research_Data_5_Factors_2x3_CSV.zip"), "")
+def _factors_with_mom(zip_name: str) -> pd.DataFrame:
+    f = parse_monthly_block(_read(zip_name), "")
     mom = parse_monthly_block(_read("F-F_Momentum_Factor_CSV.zip"), "")
     mom.columns = ["Mom"]
-    out = f3.join(f5[["RMW", "CMA"]], how="left").join(mom, how="left")
-    return out
+    return f.join(mom, how="left")
+
+
+def factors() -> pd.DataFrame:
+    """Three-factor file (Mkt-RF, SMB, HML, RF, from 1926-07) joined with Mom (1927 on)."""
+    return _factors_with_mom("F-F_Research_Data_Factors_CSV.zip")
+
+
+def factors5() -> pd.DataFrame:
+    """Five-factor file (1963-07 on) joined with Mom. Its SMB differs from the three-factor SMB."""
+    return _factors_with_mom("F-F_Research_Data_5_Factors_2x3_CSV.zip")

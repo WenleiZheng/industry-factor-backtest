@@ -9,13 +9,12 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-import pandas as pd
 
 from indmom import backtest as bt
 from indmom import data, stats
 
 ROOT = Path(os.environ.get("INDMOM_OUT", Path(__file__).resolve().parents[1]))
-ind, fac = data.industries("value"), data.factors()
+ind, fac, fac5 = data.industries("value"), data.factors(), data.factors5()
 rf = fac["RF"]
 res: dict = {}
 
@@ -53,14 +52,14 @@ res["breakeven_cost_bps"] = float(be)
 y = ls.gross
 res["attribution"] = {}
 specs = {
-    "CAPM": (["Mkt-RF"], y.index[0]),
-    "FF3": (["Mkt-RF", "SMB", "HML"], y.index[0]),
-    "FF3+Mom": (["Mkt-RF", "SMB", "HML", "Mom"], y.index[0]),
-    "FF5": (["Mkt-RF", "SMB", "HML", "RMW", "CMA"], pd.Period("1963-07", "M")),
-    "FF5+Mom": (["Mkt-RF", "SMB", "HML", "RMW", "CMA", "Mom"], pd.Period("1963-07", "M")),
+    "CAPM": (["Mkt-RF"], fac),
+    "FF3": (["Mkt-RF", "SMB", "HML"], fac),
+    "FF3+Mom": (["Mkt-RF", "SMB", "HML", "Mom"], fac),
+    "FF5": (["Mkt-RF", "SMB", "HML", "RMW", "CMA"], fac5),  # five-factor file starts 1963-07
+    "FF5+Mom": (["Mkt-RF", "SMB", "HML", "RMW", "CMA", "Mom"], fac5),
 }
-for name, (cols, start) in specs.items():
-    r = stats.ols_nw(y.loc[start:], fac[cols].loc[start:])
+for name, (cols, source) in specs.items():
+    r = stats.ols_nw(y, source[cols])  # months missing from the factor file are dropped
     res["attribution"][name] = {
         "n": r.attrs["n"], "r2": r.attrs["r2"],
         "alpha_ann": r.coef["alpha"] * 12, "alpha_t": r.t["alpha"],
@@ -71,6 +70,19 @@ for name, (cols, start) in specs.items():
 r = stats.ols_nw(fac["Mom"].loc[y.index], fac[["Mkt-RF", "SMB", "HML"]].loc[y.index].assign(IndMom=y))
 res["umd_on_industry_momentum"] = {"alpha_ann": r.coef["alpha"] * 12, "alpha_t": r.t["alpha"],
                                    "beta": r.coef["IndMom"], "r2": r.attrs["r2"]}
+
+# --- skip month: the same test with and without it, including 1-month momentum --------
+res["skip_variants"] = []
+for lb, skip in [(12, 1), (12, 0), (6, 1), (6, 0), (1, 0)]:
+    r = bt.run(ind, bt.weights(bt.momentum_signal(ind, lb, skip), 10))
+    p = stats.perf(r.gross)
+    a = stats.ols_nw(r.gross, fac[["Mkt-RF", "SMB", "HML", "Mom"]])
+    turnover = float(r.turnover.mean())
+    res["skip_variants"].append({
+        "lookback": lb, "skip": skip, "mean_ann": p["mean_ann"], "sharpe": p["sharpe"],
+        "turnover_monthly": turnover, "breakeven_cost_bps": p["mean_ann"] / (12 * turnover) * 1e4,
+        "alpha_ann": a.coef["alpha"] * 12, "alpha_t": a.t["alpha"],
+    })
 
 # --- after Moskowitz-Grinblatt (1999) was published ------------------------------------
 res["post_publication"] = stats.perf(ls.gross.loc["2000":])

@@ -26,7 +26,7 @@ def main():
     ax.set_xticks(range(len(MODELS)), list(MODELS.values()))
     ax.set_ylim(0, 13.5)
     ax.set_ylabel("alpha, % a year", color=MUTED)
-    ax.set_title("Add the momentum factor (UMD) and the alpha is no longer significant", loc="left",
+    ax.set_title("12-1 industry momentum: with UMD added, alpha is not significant", loc="left",
                  fontsize=12, fontweight="bold")
     ax.spines[["top", "right"]].set_visible(False)
     ax.tick_params(length=0)
